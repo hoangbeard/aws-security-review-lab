@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Read-only check: is this AWS account empty enough to host the lab?
+# Usage: scripts/check_lab_account.sh <aws-profile>
+# The output never contains the account ID, so it is safe to share.
+set -uo pipefail
+
+profile=${1:?usage: $0 <aws-profile>}
+region=us-east-1
+
+run() { aws --profile "$profile" --region "$region" --output text "$@" 2>&1; }
+
+row() { printf '%-26s %s\n' "$1" "$2"; }
+
+# check <label> <aws arguments...>
+check() {
+  local label=$1 out
+  shift
+  if out=$(run "$@"); then
+    row "$label" "${out:-none}"
+  else
+    case $out in
+      *NoSuchEntity* | *"not subscribed"*) row "$label" "none" ;;
+      *) row "$label" "could not check" ;;
+    esac
+  fi
+}
+
+count() {
+  local out
+  if out=$(run "$@"); then printf '%s' "$out"; else printf '?'; fi
+}
+
+if ! account=$(run sts get-caller-identity --query Account); then
+  echo "Cannot use profile '$profile':" >&2
+  echo "$account" >&2
+  exit 1
+fi
+
+org=$(run organizations describe-organization --query Organization.MasterAccountId)
+case $org in
+  "$account") org="MANAGEMENT account (do not use)" ;;
+  *AWSOrganizationsNotInUseException*) org="not in an organization" ;;
+  *"error occurred"*) org="could not check" ;;
+  *) org="member account" ;;
+esac
+
+echo "Profile: $profile"
+row "Organization" "$org"
+check "IAM users" iam list-users --query 'length(Users)'
+check "S3 buckets" s3api list-buckets --query 'length(Buckets)'
+check "CloudTrail trails" cloudtrail describe-trails --query 'length(trailList)'
+check "GuardDuty detectors" guardduty list-detectors --query 'length(DetectorIds)'
+check "Config recorders" configservice describe-configuration-recorders --query 'length(ConfigurationRecorders)'
+check "Security Hub since" securityhub describe-hub --query SubscribedAt
+check "Password policy length" iam get-account-password-policy --query PasswordPolicy.MinimumPasswordLength
+
+echo
+echo "Workloads by region (only regions with something are listed):"
+if ! regions=$(run ec2 describe-regions --query 'Regions[].RegionName'); then
+  echo "  could not list regions"
+  exit 1
+fi
+
+found=0
+for region in $regions; do
+  ec2=$(count ec2 describe-instances --query 'length(Reservations[].Instances[])')
+  fn=$(count lambda list-functions --query 'length(Functions)')
+  db=$(count rds describe-db-instances --query 'length(DBInstances)')
+  if [ "$ec2 $fn $db" != "0 0 0" ]; then
+    printf '  %-16s EC2=%s Lambda=%s RDS=%s\n' "$region" "$ec2" "$fn" "$db"
+    found=1
+  fi
+done
+if [ "$found" -eq 0 ]; then echo "  none"; fi

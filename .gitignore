@@ -1,0 +1,22 @@
+# Terraform: state and variable files can hold secrets in plain text
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+crash.log
+
+# Raw scan output and anything not yet redacted
+output/
+
+# Credentials and local configuration
+.env
+.env.*
+.aws/
+*.pem
+*.key
+
+# OS and tooling
+.DS_Store
+__pycache__/

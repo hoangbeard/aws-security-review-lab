@@ -1,0 +1,16 @@
+default_install_hook_types: [pre-commit]
+default_stages: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secrets in staged changes)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+
+      - id: check-sensitive
+        name: account IDs, emails, state files and raw output
+        entry: python3 scripts/check_sensitive.py
+        language: system
