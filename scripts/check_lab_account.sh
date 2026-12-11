@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 # Read-only check: is this AWS account empty enough to host the lab?
-# Usage: scripts/check_lab_account.sh <aws-profile>
-# The output never contains the account ID, so it is safe to share.
+# Usage: scripts/check_lab_account.sh [aws-profile]
+# Without a profile, the AWS CLI picks up credentials as usual (environment variables first).
+# The output shows only the last 4 digits of the account ID, so it is safe to share.
 set -uo pipefail
 
-profile=${1:?usage: $0 <aws-profile>}
+profile=${1:-}
 region=us-east-1
 
-run() { aws --profile "$profile" --region "$region" --output text "$@" 2>&1; }
+if [ -n "$profile" ]; then
+  credentials="profile $profile"
+elif [ -n "${AWS_ACCESS_KEY_ID:-}" ]; then
+  credentials="environment variables"
+else
+  credentials="default AWS CLI credentials"
+fi
+
+run() { aws ${profile:+--profile "$profile"} --region "$region" --output text "$@" 2>&1; }
 
 row() { printf '%-26s %s\n' "$1" "$2"; }
 
@@ -31,7 +40,7 @@ count() {
 }
 
 if ! account=$(run sts get-caller-identity --query Account); then
-  echo "Cannot use profile '$profile':" >&2
+  echo "Cannot sign in with $credentials:" >&2
   echo "$account" >&2
   exit 1
 fi
@@ -44,7 +53,8 @@ case $org in
   *) org="member account" ;;
 esac
 
-echo "Profile: $profile"
+echo "Using: $credentials"
+row "Account ID ends in" "${account: -4}"
 row "Organization" "$org"
 check "IAM users" iam list-users --query 'length(Users)'
 check "S3 buckets" s3api list-buckets --query 'length(Buckets)'

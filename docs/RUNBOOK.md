@@ -22,17 +22,21 @@ Every commit is then checked for secrets, AWS account IDs, email addresses, Terr
 
 The lab is insecure on purpose and the scan reads the whole account, so use an account that holds nothing you care about.
 
-List your AWS CLI profiles:
+Check a candidate (read-only calls, takes about a minute). With temporary credentials exported as environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`):
 
 ```bash
-aws configure list-profiles
+scripts/check_lab_account.sh
 ```
 
-Check a candidate (read-only calls, takes about a minute):
+Or with a named AWS CLI profile (`aws configure list-profiles` shows them):
 
 ```bash
 scripts/check_lab_account.sh <profile>
 ```
+
+Confirm that the last 4 digits of the account ID in the output belong to the account you meant.
+
+A member account of an AWS Organization is fine, but the organization may already apply a trail, GuardDuty, Config or restrictive policies to it.
 
 A good lab account:
 
