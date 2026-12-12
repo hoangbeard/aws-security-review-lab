@@ -45,7 +45,64 @@ A good lab account:
 - has no CloudTrail trail, GuardDuty detector, Config recorder or Security Hub, because the lab reports these as missing
 - has no password policy, for the same reason
 
+## Deploy the lab
+
+Estimated cost in `us-east-1`: about $0.12 a day, under $4 if left running for a month.
+
+| Resource | Per month |
+|---|---|
+| EC2 `t4g.nano` | about $3.10 |
+| EBS gp3, 8 GB | about $0.65 |
+| S3, two buckets with a few log files | under $0.05 |
+| CloudTrail (first copy of management events), IAM, VPC, idle Lambda | free |
+
+Run these from the repository root, signed in to the lab account.
+
+Create your variables file, then open it and type the lab account ID:
+
+```bash
+cp lab/terraform.tfvars.example lab/terraform.tfvars
+```
+
+```bash
+terraform -chdir=lab init
+```
+
+Review the plan. A first run shows `18 to add`:
+
+```bash
+terraform -chdir=lab plan -out=lab.tfplan
+```
+
+```bash
+terraform -chdir=lab apply lab.tfplan
+```
+
+## Destroy the lab
+
+```bash
+terraform -chdir=lab destroy
+```
+
+Then confirm the account is empty again:
+
+```bash
+scripts/check_lab_account.sh
+```
+
 ## Common errors
+
+### `AWS account ID not allowed`
+
+You are signed in to a different account from the one in `lab/terraform.tfvars`. This guard is working: switch credentials.
+
+### `ExpiredToken`
+
+The temporary credentials have expired. Export new ones and run the command again.
+
+### `AccessDenied ... explicit deny in a service control policy`
+
+Your AWS Organization blocks that setting. Use an account that the policy does not apply to, or adjust the policy for the lab account.
 
 ### Commit blocked: `possible AWS account ID` or `email address`
 

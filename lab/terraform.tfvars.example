@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars (ignored by git) and replace with your lab account ID.
+lab_account_id = "111122223333"
