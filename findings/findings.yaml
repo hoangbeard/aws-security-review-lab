@@ -319,7 +319,7 @@ findings:
 
           # This replaces all environment variables of the function.
           aws lambda update-function-configuration --function-name seclab-app \
-            --environment 'Variables={DB_SECRET_NAME=seclab/db-password}'
+            --environment 'Variables={DB_SECRET_NAME=seclab/db-password}' --region us-east-1
         note: Secrets Manager charges per secret and per request.
       iac: |
         resource "aws_secretsmanager_secret" "db" {
@@ -333,7 +333,7 @@ findings:
     verify:
       command: |
         aws lambda get-function-configuration --function-name seclab-app \
-          --query 'keys(Environment.Variables)'
+          --query 'keys(Environment.Variables)' --region us-east-1
       expected: >-
         DB_PASSWORD is not in the list. Re-run the Prowler check
         awslambda_function_no_secrets_in_variables and confirm that it passes.
@@ -382,7 +382,8 @@ findings:
         note: >-
           GuardDuty, Security Hub CSPM and AWS Config are billed by usage. Check the pricing pages
           and set a budget alert. Repeat for every region you use, or manage them from AWS
-          Organizations.
+          Organizations. Skip create-analyzer if an external access analyzer already exists,
+          such as one created for this review.
       iac: |
         resource "aws_guardduty_detector" "main" {
           enable = true
@@ -540,7 +541,7 @@ findings:
           - "If administrators need a shell, use Session Manager. It needs the SSM agent, an instance profile and a network path to Systems Manager."
         cli: |
           aws ec2 revoke-security-group-ingress --group-id <security-group-id> \
-            --protocol tcp --port 22 --cidr 0.0.0.0/0
+            --protocol tcp --port 22 --cidr 0.0.0.0/0 --region us-east-1
         note: Check that nobody depends on direct SSH before you remove the rule.
       iac: |
         # Remove the 0.0.0.0/0 rule. If SSH must stay, allow one known address only.
@@ -554,7 +555,7 @@ findings:
     verify:
       command: |
         aws ec2 describe-security-groups --group-ids <security-group-id> \
-          --query 'SecurityGroups[].IpPermissions'
+          --query 'SecurityGroups[].IpPermissions' --region us-east-1
       expected: No rule for port 22 has 0.0.0.0/0 as its source.
     references:
       - {title: "Configure security group rules", url: "https://docs.aws.amazon.com/vpc/latest/userguide/working-with-security-group-rules.html"}
@@ -590,7 +591,7 @@ findings:
           - "Set IMDSv2 to Required and save."
         cli: |
           aws ec2 modify-instance-metadata-options --instance-id <instance-id> \
-            --http-tokens required --http-endpoint enabled
+            --http-tokens required --http-endpoint enabled --region us-east-1
 
           # Default for new instances in this region:
           aws ec2 modify-instance-metadata-defaults --region us-east-1 --http-tokens required
@@ -605,7 +606,7 @@ findings:
     verify:
       command: |
         aws ec2 describe-instances --instance-ids <instance-id> \
-          --query 'Reservations[].Instances[].MetadataOptions.HttpTokens'
+          --query 'Reservations[].Instances[].MetadataOptions.HttpTokens' --region us-east-1
       expected: The value is required.
     references:
       - {title: "Use the Instance Metadata Service", url: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"}
@@ -641,9 +642,9 @@ findings:
           - "After testing, delete the old volume and the unencrypted snapshot."
         cli: |
           aws ec2 enable-ebs-encryption-by-default --region us-east-1
-          aws ec2 create-snapshot --volume-id <volume-id>
+          aws ec2 create-snapshot --volume-id <volume-id> --region us-east-1
           aws ec2 create-replace-root-volume-task --instance-id <instance-id> \
-            --snapshot-id <snapshot-id>
+            --snapshot-id <snapshot-id> --region us-east-1
         note: >-
           Replacing the root volume reboots the instance, so plan a change window. Only a snapshot
           taken directly from this root volume can be used, not a copy of one.
@@ -660,7 +661,7 @@ findings:
     verify:
       command: |
         aws ec2 get-ebs-encryption-by-default --region us-east-1
-        aws ec2 describe-volumes --volume-ids <volume-id> --query 'Volumes[].Encrypted'
+        aws ec2 describe-volumes --volume-ids <volume-id> --query 'Volumes[].Encrypted' --region us-east-1
       expected: Both values are true.
     references:
       - {title: "Amazon EBS encryption", url: "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html"}
@@ -701,7 +702,7 @@ findings:
           - "The console cannot turn a single-region trail into a multi-region trail. Use the AWS CLI command below for that."
         cli: |
           aws cloudtrail update-trail --name seclab-trail \
-            --is-multi-region-trail --enable-log-file-validation
+            --is-multi-region-trail --enable-log-file-validation --region us-east-1
         note: >-
           Digest files start to arrive about an hour later. They cannot prove anything about the
           time before validation was enabled.
@@ -716,7 +717,7 @@ findings:
     verify:
       command: |
         aws cloudtrail get-trail --name seclab-trail \
-          --query 'Trail.[IsMultiRegionTrail,LogFileValidationEnabled]'
+          --query 'Trail.[IsMultiRegionTrail,LogFileValidationEnabled]' --region us-east-1
       expected: Both values are true.
     references:
       - {title: "Receiving CloudTrail log files from multiple regions", url: "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/receive-cloudtrail-log-files-from-multiple-regions.html"}
