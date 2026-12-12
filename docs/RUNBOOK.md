@@ -78,7 +78,71 @@ terraform -chdir=lab plan -out=lab.tfplan
 terraform -chdir=lab apply lab.tfplan
 ```
 
+## Create the audit role in the lab
+
+In the lab one account plays both parts: you act as the client who creates the role, then as the reviewer who assumes it. Run these from the repository root, in one terminal window, signed in to the lab account.
+
+Generate an External ID. It lives in this shell session, so keep the window open:
+
+```bash
+export EXTERNAL_ID="sr-$(openssl rand -hex 16)"
+```
+
+Create the role (expires in 7 days):
+
+```bash
+aws cloudformation deploy \
+  --region us-east-1 \
+  --stack-name SecurityReviewAccess \
+  --template-file audit-role/cloudformation/security-review-access.yaml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides \
+    TrustedPrincipalArn="arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):root" \
+    ExternalId="$EXTERNAL_ID" \
+    ExpiresAt="$(date -u -v+7d +%Y-%m-%dT%H:%M:%SZ)"
+```
+
+Read the role ARN from the stack outputs:
+
+```bash
+export ROLE_ARN=$(aws cloudformation describe-stacks --region us-east-1 --stack-name SecurityReviewAccess --query 'Stacks[0].Outputs[?OutputKey==`RoleArn`].OutputValue' --output text)
+```
+
+Test that the External ID is enforced. Without it, this must fail with `AccessDenied`:
+
+```bash
+aws sts assume-role --role-arn "$ROLE_ARN" --role-session-name no-external-id
+```
+
+With it, this must print the ARN of the assumed role:
+
+```bash
+aws sts assume-role --role-arn "$ROLE_ARN" --role-session-name with-external-id --external-id "$EXTERNAL_ID" --query AssumedRoleUser.Arn --output text
+```
+
+## Check what the audit role can do
+
+Do this before you promise a client anything about what the role can read. The simulator evaluates the role's real policies:
+
+```bash
+aws iam simulate-principal-policy \
+  --policy-source-arn "$ROLE_ARN" \
+  --action-names s3:GetObject dynamodb:GetItem dynamodb:Scan secretsmanager:GetSecretValue ssm:GetParameter kms:Decrypt sqs:ReceiveMessage lambda:GetFunction lambda:GetFunctionConfiguration iam:CreateUser ec2:ModifyInstanceAttribute \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' \
+  --output text
+```
+
+`allowed` means the role can do it; `implicitDeny` means it cannot. The last two actions are controls and must be denied.
+
+Expected result: everything is `implicitDeny` except `lambda:GetFunctionConfiguration`, which is `allowed`. That is how the review can see environment variables, and why they are redacted in the report. Because `lambda:GetFunction` is denied, the role cannot download function code, so Prowler's check for secrets in Lambda code does not run.
+
 ## Destroy the lab
+
+Delete the audit role stack first, then the lab:
+
+```bash
+aws cloudformation delete-stack --region us-east-1 --stack-name SecurityReviewAccess
+```
 
 ```bash
 terraform -chdir=lab destroy
@@ -95,6 +159,14 @@ scripts/check_lab_account.sh
 ### `AWS account ID not allowed`
 
 You are signed in to a different account from the one in `lab/terraform.tfvars`. This guard is working: switch credentials.
+
+### `Invalid principal in policy` when creating the audit role
+
+The trusted principal is a role or user that does not exist in the account you named. Check the ARN, or use the account root.
+
+### `AccessDenied` when assuming the audit role with the right External ID
+
+The usual causes are an expired `ExpiresAt`, a role ARN from a different stack, or your own identity lacking `sts:AssumeRole`.
 
 ### `ExpiredToken`
 

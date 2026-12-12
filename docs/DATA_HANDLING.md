@@ -7,7 +7,7 @@ How client data is collected, stored and deleted during an AWS security review.
 - AWS configuration data read through a read-only role: resource names, ARNs, IAM policies and service settings.
 - Scan output, screenshots and review notes.
 
-The role does not grant access to the contents of S3 objects or database records. Some configuration values can still be sensitive, for example Lambda environment variables or EC2 user data. These are redacted in the report.
+The role was checked with the IAM policy simulator. It cannot read the contents of S3 objects, DynamoDB items, secrets, parameters or queue messages, and it cannot change anything. It can read configuration, and some configuration values are sensitive, for example Lambda environment variables. These are redacted in the report.
 
 ## Storage
 

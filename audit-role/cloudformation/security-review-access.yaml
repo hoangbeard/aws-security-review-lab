@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >-
+  Read-only access for an AWS security review. Creates one IAM role with the SecurityAudit and
+  ViewOnlyAccess policies. Only the reviewer named below can use it, only with the External ID
+  you enter, and only until the expiry date. Delete this stack to remove all access.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: Access for the reviewer
+        Parameters:
+          - TrustedPrincipalArn
+          - ExternalId
+          - ExpiresAt
+      - Label:
+          default: Options
+        Parameters:
+          - RoleName
+          - MaxSessionDuration
+    ParameterLabels:
+      TrustedPrincipalArn:
+        default: Reviewer's AWS principal (prefilled by the link)
+      ExternalId:
+        default: External ID (sent to you by the reviewer)
+      ExpiresAt:
+        default: Access expires at, UTC (prefilled by the link)
+
+Parameters:
+  TrustedPrincipalArn:
+    Type: String
+    Description: AWS principal of the reviewer who may assume the role.
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:(root|role/.+|user/.+)$'
+    ConstraintDescription: Must be the ARN of an account root, a role or a user.
+
+  ExternalId:
+    Type: String
+    Description: Paste the External ID that the reviewer sent you.
+    MinLength: 16
+    MaxLength: 128
+    AllowedPattern: '^[A-Za-z0-9_+=,.@:/-]+$'
+    ConstraintDescription: 16 to 128 characters; letters, digits and _+=,.@:/- only.
+
+  ExpiresAt:
+    Type: String
+    Description: The role cannot be used after this moment. Format 2027-01-31T00:00:00Z.
+    AllowedPattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+    ConstraintDescription: Must be a UTC time such as 2027-01-31T00:00:00Z.
+
+  RoleName:
+    Type: String
+    Default: SecurityReviewAudit
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+
+  MaxSessionDuration:
+    Type: Number
+    Default: 3600
+    MinValue: 3600
+    MaxValue: 14400
+    Description: Longest time, in seconds, that one set of temporary credentials stays valid.
+
+Resources:
+  AuditRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Read-only role for an AWS security review. Expires automatically.
+      MaxSessionDuration: !Ref MaxSessionDuration
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref TrustedPrincipalArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+              DateLessThan:
+                aws:CurrentTime: !Ref ExpiresAt
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/SecurityAudit
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/job-function/ViewOnlyAccess
+      Policies:
+        # Also stops sessions that were opened before the expiry date.
+        - PolicyName: DenyAfterExpiry
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Deny
+                Action: "*"
+                Resource: "*"
+                Condition:
+                  DateGreaterThan:
+                    aws:CurrentTime: !Ref ExpiresAt
+      Tags:
+        - Key: Purpose
+          Value: security-review
+
+Outputs:
+  RoleArn:
+    Description: Send this value to your reviewer.
+    Value: !GetAtt AuditRole.Arn
+
+  ExpiresAt:
+    Description: Access ends at this time.
+    Value: !Ref ExpiresAt
