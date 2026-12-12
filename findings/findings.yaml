@@ -1,0 +1,376 @@
+# Findings of the review of the lab environment. Lab environment. No client data.
+#
+# Source of truth for the report. Account IDs, ARNs and resource IDs are masked or replaced by
+# logical names. Do not paste raw scanner output here.
+#
+# severity       Rating of the pattern in a real account, after context. Prowler's own rating is
+#                kept in prowler_severity so the difference is visible.
+# detected_by    prowler | manual | prowler+manual
+# lab_context    What limits the real risk in this lab, so the report stays honest.
+
+scope:
+  region: us-east-1
+  access: SecurityAudit and ViewOnlyAccess through a time-limited role with an External ID
+  tools:
+    - Prowler 5.55.0 (680 checks, one region)
+    - IAM Access Analyzer (external access, account zone of trust)
+    - Manual review of the scan data
+  not_covered:
+    - Other regions (only us-east-1 was scanned).
+    - Lambda function code (the role cannot call lambda:GetFunction).
+    - Contents of S3 objects, secrets and databases (by design).
+  scan_noise_excluded: >-
+    Findings about resources that exist in every account of this organization and are not part
+    of the lab were excluded: IAM Identity Center roles, the Organizations access role and the
+    audit role itself. Services the lab does not use (Bedrock, SageMaker and similar) were
+    excluded as well. Access Analyzer reported three external-access findings, all for those
+    organization roles.
+  scan_totals:
+    checks_run: 680
+    results: 263
+    fail: 112
+    pass: 146
+    manual: 5
+
+root_causes:
+  - id: RC1
+    title: Identity and access are not least-privilege
+    summary: >-
+      Full administrator rights on a user, a role that trusts the whole account without
+      conditions, and no password policy. One stolen identity would give access to everything.
+    findings: [F01, F02, F12]
+  - id: RC2
+    title: No data-protection baseline
+    summary: >-
+      Storage is created without public-access blocking, versioning, TLS enforcement or
+      encryption, so each new bucket and disk repeats the same gaps.
+    findings: [F03, F04, F05, F08]
+  - id: RC3
+    title: Workloads are not hardened by default
+    summary: >-
+      Open management ports, the old instance metadata service and a password kept in plain
+      configuration. Each is easy to fix, and each makes a later incident worse.
+    findings: [F06, F07, F09]
+  - id: RC4
+    title: No detection or audit baseline
+    summary: >-
+      Audit logging covers one region and cannot prove it was not altered, and no detection
+      service is switched on, so a break-in would go unnoticed.
+    findings: [F10, F11]
+
+findings:
+  - id: F01
+    title: IAM user has full administrator permissions
+    severity: Critical
+    prowler_severity: Critical
+    detected_by: prowler
+    root_cause: RC1
+    resource: IAM user seclab-admin-user, inline policy allow-everything
+    evidence: Inline policy allows Action "*" on Resource "*".
+    impact: >-
+      Anyone who obtains this user's credentials can read, change or delete everything in the
+      account, including the audit logs.
+    lab_context: The user has no access key and no console password, so it cannot be used.
+    fix_terraform: |
+      # Replace the wildcard policy with the specific permissions the user needs,
+      # or remove the user and use roles with temporary credentials.
+      resource "aws_iam_user_policy" "admin" {
+        name = "allow-everything"
+        user = aws_iam_user.admin.name
+        policy = jsonencode({
+          Version = "2012-10-17"
+          Statement = [{
+            Effect   = "Allow"
+            Action   = ["s3:GetObject", "s3:ListBucket"] # example: only what is needed
+            Resource = ["arn:aws:s3:::example-bucket", "arn:aws:s3:::example-bucket/*"]
+          }]
+        })
+      }
+    verify: >-
+      aws iam list-user-policies --user-name seclab-admin-user, then confirm that no policy
+      allows "*" on "*"; re-run the Prowler check iam_inline_policy_no_administrative_privileges.
+    effort: Low
+
+  - id: F02
+    title: Role trusts the whole account without conditions
+    severity: High
+    prowler_severity: not reported
+    detected_by: manual
+    root_cause: RC1
+    resource: IAM role seclab-broad-trust-role
+    evidence: >-
+      The trust policy allows sts:AssumeRole for the account root principal and has no
+      Condition. Any identity in the account that has sts:AssumeRole permission can use the role,
+      and the role can access S3.
+    impact: >-
+      Access is decided by every identity policy in the account instead of by the role. A
+      compromised or over-permissioned identity can reach this role's data access.
+    lab_context: >-
+      The role can only use S3 on the lab data bucket, which is empty. Neither Prowler nor
+      IAM Access Analyzer reports it, because the trusted principal is in the same account.
+    fix_terraform: |
+      # Trust one named role, and require MFA or an External ID where it fits.
+      assume_role_policy = jsonencode({
+        Version = "2012-10-17"
+        Statement = [{
+          Effect    = "Allow"
+          Principal = { AWS = "arn:aws:iam::111122223333:role/example-operator" }
+          Action    = "sts:AssumeRole"
+        }]
+      })
+    verify: >-
+      aws iam get-role --role-name seclab-broad-trust-role --query Role.AssumeRolePolicyDocument
+      shows a specific role ARN and not an account root.
+    effort: Low
+
+  - id: F03
+    title: S3 bucket does not block public access
+    severity: High
+    prowler_severity: High
+    detected_by: prowler
+    root_cause: RC2
+    resource: S3 bucket seclab-data
+    evidence: All four Block Public Access settings are false on the bucket and on the account.
+    impact: >-
+      A later mistake in a bucket policy or ACL can expose the data to the internet, with nothing
+      to stop it.
+    lab_context: The bucket is empty and has no public policy or ACL.
+    fix_terraform: |
+      resource "aws_s3_bucket_public_access_block" "data" {
+        bucket                  = aws_s3_bucket.data.id
+        block_public_acls       = true
+        block_public_policy     = true
+        ignore_public_acls      = true
+        restrict_public_buckets = true
+      }
+    verify: aws s3api get-public-access-block --bucket <bucket> shows four true values.
+    effort: Low
+
+  - id: F04
+    title: S3 bucket versioning is off
+    severity: Medium
+    prowler_severity: Medium
+    detected_by: prowler
+    root_cause: RC2
+    resource: S3 bucket seclab-data
+    evidence: Versioning is not enabled.
+    impact: An accidental or malicious delete or overwrite cannot be undone.
+    lab_context: The bucket is empty.
+    fix_terraform: |
+      resource "aws_s3_bucket_versioning" "data" {
+        bucket = aws_s3_bucket.data.id
+        versioning_configuration { status = "Enabled" }
+      }
+    verify: aws s3api get-bucket-versioning --bucket <bucket> returns Status Enabled.
+    effort: Low
+
+  - id: F05
+    title: S3 bucket allows unencrypted transport
+    severity: Medium
+    prowler_severity: Medium
+    detected_by: prowler
+    root_cause: RC2
+    resource: S3 bucket seclab-data
+    evidence: The bucket has no policy that denies requests made without TLS.
+    impact: Data can be read or written over plain HTTP and intercepted on the network.
+    lab_context: The bucket is empty.
+    fix_terraform: |
+      resource "aws_s3_bucket_policy" "tls_only" {
+        bucket = aws_s3_bucket.data.id
+        policy = jsonencode({
+          Version = "2012-10-17"
+          Statement = [{
+            Sid       = "DenyInsecureTransport"
+            Effect    = "Deny"
+            Principal = "*"
+            Action    = "s3:*"
+            Resource  = [aws_s3_bucket.data.arn, "${aws_s3_bucket.data.arn}/*"]
+            Condition = { Bool = { "aws:SecureTransport" = "false" } }
+          }]
+        })
+      }
+    verify: >-
+      aws s3api get-bucket-policy --bucket <bucket> contains the aws:SecureTransport deny; re-run
+      the Prowler check s3_bucket_secure_transport_policy.
+    effort: Low
+
+  - id: F06
+    title: SSH is open to the internet in a security group
+    severity: Medium
+    prowler_severity: High
+    detected_by: prowler+manual
+    root_cause: RC3
+    resource: Security group seclab-ssh-open, attached to the lab instance
+    evidence: One ingress rule allows TCP 22 from 0.0.0.0/0.
+    impact: >-
+      On an instance with a public address, this exposes SSH to password guessing and to any
+      future SSH vulnerability.
+    lab_context: >-
+      The instance has no public IP and its VPC has no internet gateway, so it cannot be reached
+      from the internet. Prowler rates the rule on its own; with this context the real risk is
+      lower.
+    fix_terraform: |
+      # Remove the 0.0.0.0/0 rule. Use SSM Session Manager, or allow a known address only.
+      resource "aws_vpc_security_group_ingress_rule" "ssh" {
+        security_group_id = aws_security_group.ssh_open.id
+        cidr_ipv4         = "203.0.113.10/32" # example: a known office address
+        from_port         = 22
+        to_port           = 22
+        ip_protocol       = "tcp"
+      }
+    verify: >-
+      aws ec2 describe-security-groups --group-ids <id> shows no 0.0.0.0/0 on port 22; re-run the
+      Prowler check ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22.
+    effort: Low
+
+  - id: F07
+    title: Instance allows the old metadata service (IMDSv1)
+    severity: Medium
+    prowler_severity: High
+    detected_by: prowler
+    root_cause: RC3
+    resource: EC2 instance seclab-lab
+    evidence: Metadata option http_tokens is "optional", so IMDSv1 requests are accepted.
+    impact: >-
+      A server-side request forgery bug in an application on the instance can steal the
+      instance's role credentials.
+    lab_context: The instance has no instance profile, so there are no credentials to steal.
+    fix_terraform: |
+      metadata_options {
+        http_tokens                 = "required"
+        http_put_response_hop_limit = 1
+      }
+    verify: >-
+      aws ec2 describe-instances --instance-ids <id> --query
+      'Reservations[].Instances[].MetadataOptions.HttpTokens' returns required.
+    effort: Low
+
+  - id: F08
+    title: EBS volume is not encrypted
+    severity: Medium
+    prowler_severity: High
+    detected_by: prowler
+    root_cause: RC2
+    resource: Root volume of the lab instance
+    evidence: The volume has encrypted set to false.
+    impact: >-
+      Data on a copied snapshot or a detached volume can be read without any key, and
+      encryption cannot be turned on later without replacing the volume.
+    lab_context: The volume holds only the base operating system image.
+    fix_terraform: |
+      root_block_device {
+        encrypted   = true
+        volume_type = "gp3"
+        volume_size = 8
+      }
+      # Also turn on default EBS encryption for the account in this region:
+      resource "aws_ebs_encryption_by_default" "this" { enabled = true }
+    verify: >-
+      aws ec2 describe-volumes --volume-ids <id> --query 'Volumes[].Encrypted' returns true;
+      aws ec2 get-ebs-encryption-by-default returns true.
+    effort: Medium
+
+  - id: F09
+    title: Password stored in a Lambda environment variable
+    severity: High
+    prowler_severity: Critical
+    detected_by: prowler
+    root_cause: RC3
+    resource: Lambda function seclab-app, variable DB_PASSWORD
+    evidence: >-
+      Prowler detected a generic password in the variable DB_PASSWORD. The value is not shown
+      here and is a fake value in the lab.
+    impact: >-
+      Anyone with permission to read function configuration, including read-only audit roles
+      and backups of the configuration, can read the password. It also appears in plain text in
+      infrastructure code and state files.
+    lab_context: The value is fake and the function has no trigger and no network path.
+    fix_terraform: |
+      # Keep the secret in Secrets Manager and let the function read it at run time.
+      resource "aws_secretsmanager_secret" "db" { name = "example/db-password" }
+      # Pass only the secret name to the function:
+      environment { variables = { DB_SECRET_NAME = aws_secretsmanager_secret.db.name } }
+      # Give the function role secretsmanager:GetSecretValue on that one secret.
+    verify: >-
+      aws lambda get-function-configuration --function-name seclab-app shows no password in
+      Environment; re-run the Prowler check awslambda_function_no_secrets_in_variables.
+    effort: Medium
+
+  - id: F10
+    title: Audit trail covers one region and has no log validation
+    severity: Medium
+    prowler_severity: Medium
+    detected_by: prowler+manual
+    root_cause: RC4
+    resource: CloudTrail trail seclab-trail
+    evidence: >-
+      The trail is not multi-region and log file validation is off. Prowler reports the
+      validation gap, but passes the multi-region check because only one region was scanned.
+    impact: >-
+      Activity in other regions is not recorded, and altered or deleted log files cannot be
+      detected.
+    lab_context: >-
+      The log bucket itself is configured correctly (versioning, public access blocked, TLS
+      enforced), so the logs that exist are protected.
+    fix_terraform: |
+      resource "aws_cloudtrail" "main" {
+        name                          = "seclab-trail"
+        s3_bucket_name                = aws_s3_bucket.trail.id
+        is_multi_region_trail         = true
+        enable_log_file_validation    = true
+        include_global_service_events = true
+      }
+    verify: >-
+      aws cloudtrail get-trail --name seclab-trail shows IsMultiRegionTrail and
+      LogFileValidationEnabled as true.
+    effort: Low
+
+  - id: F11
+    title: No threat detection or configuration monitoring is enabled
+    severity: High
+    prowler_severity: High
+    detected_by: prowler
+    root_cause: RC4
+    resource: Account, region us-east-1
+    evidence: GuardDuty, Security Hub and AWS Config are not enabled. Access Analyzer was not enabled before the review.
+    impact: >-
+      Suspicious activity and risky configuration changes raise no alert, so a break-in can
+      continue for a long time.
+    lab_context: There is no workload worth attacking, so nothing would be missed in the lab.
+    fix_terraform: |
+      resource "aws_guardduty_detector" "main" { enable = true }
+      resource "aws_securityhub_account" "main" {}
+      resource "aws_accessanalyzer_analyzer" "main" {
+        analyzer_name = "external-access"
+        type          = "ACCOUNT"
+      }
+      # AWS Config needs a recorder, a delivery channel and a bucket: see the AWS Config docs.
+    verify: >-
+      aws guardduty list-detectors and aws securityhub describe-hub return a result instead of an
+      error.
+    effort: Medium
+
+  - id: F12
+    title: No custom password policy
+    severity: Medium
+    prowler_severity: Medium
+    detected_by: prowler
+    root_cause: RC1
+    resource: Account password policy
+    evidence: >-
+      No custom policy exists, so the AWS default applies: minimum length 8, no complexity rules,
+      no expiry and no reuse prevention.
+    impact: IAM users can choose weak, reused passwords that are easy to guess.
+    lab_context: The lab has no IAM user with a console password.
+    fix_terraform: |
+      resource "aws_iam_account_password_policy" "main" {
+        minimum_password_length        = 14
+        require_lowercase_characters   = true
+        require_uppercase_characters   = true
+        require_numbers                = true
+        require_symbols                = true
+        password_reuse_prevention      = 24
+        max_password_age               = 90
+      }
+    verify: aws iam get-account-password-policy shows the new values.
+    effort: Low
