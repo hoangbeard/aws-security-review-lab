@@ -73,7 +73,10 @@ fi
 
 found=0
 for region in $regions; do
-  ec2=$(count ec2 describe-instances --query 'length(Reservations[].Instances[])')
+  # Terminated instances stay listed for about an hour, so they are left out.
+  ec2=$(count ec2 describe-instances \
+    --filters Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped \
+    --query 'length(Reservations[].Instances[])')
   fn=$(count lambda list-functions --query 'length(Functions)')
   db=$(count rds describe-db-instances --query 'length(DBInstances)')
   if [ "$ec2 $fn $db" != "0 0 0" ]; then
