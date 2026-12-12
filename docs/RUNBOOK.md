@@ -136,9 +136,47 @@ aws iam simulate-principal-policy \
 
 Expected result: everything is `implicitDeny` except `lambda:GetFunctionConfiguration`, which is `allowed`. That is how the review can see environment variables, and why they are redacted in the report. Because `lambda:GetFunction` is denied, the role cannot download function code, so Prowler's check for secrets in Lambda code does not run.
 
+## Scan the lab with Prowler
+
+Do this before enabling IAM Access Analyzer, so that the scan reports it as missing.
+
+Use the same terminal as the previous section: it holds `ROLE_ARN`, `EXTERNAL_ID` and your AWS credentials. The credentials are only used to assume the audit role; Prowler then reads the account as that role.
+
+```bash
+scripts/run_prowler.sh
+```
+
+The first run downloads the Prowler image (about 760 MB) and the scan takes a few minutes. Only `us-east-1` is scanned, because that is where the lab lives; set `PROWLER_REGION` to scan another region.
+
+Results are written to `output/prowler` as CSV, JSON and HTML. They contain the account ID and are ignored by git, so never copy them into the repository. To read the HTML report:
+
+```bash
+open output/prowler/lab.html
+```
+
+## Enable IAM Access Analyzer
+
+Use your admin credentials here. The audit role is read-only and cannot create anything, which is the point: enabling a service is a change that the account owner makes.
+
+```bash
+aws accessanalyzer create-analyzer --region us-east-1 --analyzer-name seclab-external --type ACCOUNT
+```
+
+Wait a few minutes for the first analysis, then read the findings:
+
+```bash
+aws accessanalyzer list-findings-v2 --region us-east-1 --analyzer-arn "$(aws accessanalyzer list-analyzers --region us-east-1 --query 'analyzers[?name==`seclab-external`].arn | [0]' --output text)" --query 'findings[].[resourceType,resource,status]' --output text
+```
+
+An empty result is expected: nothing in the lab is shared outside the account, and a role that trusts its own account is not external access.
+
 ## Destroy the lab
 
-Delete the audit role stack first, then the lab:
+Delete the Access Analyzer and the audit role stack first, then the lab:
+
+```bash
+aws accessanalyzer delete-analyzer --region us-east-1 --analyzer-name seclab-external
+```
 
 ```bash
 aws cloudformation delete-stack --region us-east-1 --stack-name SecurityReviewAccess
