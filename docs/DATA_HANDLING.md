@@ -15,6 +15,42 @@ The role was checked with the IAM policy simulator. It cannot read the contents 
 - Not synced to cloud storage, not included in backups, not sent by email or chat.
 - Not uploaded to third-party services, including AI tools, without your written consent.
 
+### How to make the encrypted volume (macOS)
+
+One encrypted disk image per client, named after an internal client reference such as `CLI-001`, not after the client. FileVault must be on (`fdesetup status`).
+
+Create a folder that is outside iCloud Drive and excluded from Time Machine:
+
+```bash
+mkdir -p ~/ClientVolumes && tmutil addexclusion ~/ClientVolumes
+```
+
+Create the image. It asks for a passphrase: generate a long one in a password manager and save it there.
+
+```bash
+hdiutil create -size 2g -type SPARSEBUNDLE -fs APFS -encryption AES-256 -stdinpass -volname CLI-001 ~/ClientVolumes/CLI-001.sparsebundle
+```
+
+Open it when you work, and close it when you stop:
+
+```bash
+hdiutil attach -stdinpass ~/ClientVolumes/CLI-001.sparsebundle
+```
+
+```bash
+hdiutil detach /Volumes/CLI-001
+```
+
+While it is open, write the scan results straight into it (`PROWLER_OUTPUT=/Volumes/CLI-001/prowler scripts/run_prowler.sh`) and save screenshots and notes there too. Check where your screenshot tool saves by default.
+
+At the end of the engagement, detach the image, delete `~/ClientVolumes/CLI-001.sparsebundle` and delete its passphrase from the password manager.
+
+On Linux, use LUKS. On Windows, use BitLocker. VeraCrypt works on all three.
+
+## Client reference and External ID
+
+Give each client an internal reference (`CLI-001`) and a separate random External ID (`scripts/make_launch_link.py` creates one). Keep the table that links them in a private register, never in this repository or in a report. The External ID is not a password, but there is no reason to print it.
+
 ## Retention
 
 All collected data is deleted within 30 days after the final report, unless we agree otherwise in writing.

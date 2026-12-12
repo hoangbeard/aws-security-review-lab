@@ -1,0 +1,18 @@
+# Who the report is for. The values here are fictitious.
+# For a real client, copy report/, findings/ and scripts/ to the encrypted volume of that client and
+# edit them there (see docs/DATA_HANDLING.md). Never commit client data to this repository.
+client: "Example Company (fictitious)"
+reference: "CLI-000"
+contact: "Account owner (fictitious)"
+distribution: "Account owner and the engineering team"
+classification: "Sample report. It contains no client data."
+banner: "Lab environment. No client data."
+
+# The accounts in this review. One entry or many: the report is laid out the same way.
+# Write the ID masked, for example the last four digits only. Never commit a full account ID.
+accounts:
+  - code: A1
+    name: "lab"
+    id: "••••••••0001"
+    environment: "Lab"
+    regions: ["us-east-1"]

@@ -1,0 +1,149 @@
+# Written by scripts/make_evidence.py. Do not edit by hand.
+
+F01:
+  source: "Prowler check iam_inline_policy_no_administrative_privileges, result FAIL"
+  reading: "Look at Action and Resource in the policy document: both are \"*\"."
+  excerpt: |
+    {
+      "entity": "seclab-admin-user",
+      "name": "allow-everything",
+      "type": "Inline",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Action": "*",
+            "Effect": "Allow",
+            "Resource": "*"
+          }
+        ]
+      }
+    }
+F02:
+  source: "Role configuration read by Prowler"
+  reading: "Look at Principal: it ends in :root and there is no Condition block. No Prowler check failed for this role."
+  excerpt: |
+    {
+      "role": "seclab-broad-trust-role",
+      "assume_role_policy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": "arn:aws:iam::<account-id>:root"
+            },
+            "Action": "sts:AssumeRole"
+          }
+        ]
+      }
+    }
+F03:
+  source: "Prowler check s3_bucket_level_public_access_block, result FAIL"
+  reading: "All four settings are false."
+  excerpt: |
+    {
+      "bucket": "seclab-data-<suffix>",
+      "public_access_block": {
+        "block_public_acls": false,
+        "ignore_public_acls": false,
+        "block_public_policy": false,
+        "restrict_public_buckets": false
+      }
+    }
+F09:
+  source: "Prowler check awslambda_function_no_secrets_in_variables, result FAIL"
+  reading: "The scanner names the variable that holds a password. It does not print the value."
+  excerpt: |
+    Potential secret found in Lambda function seclab-app variables -> Generic Password in variable DB_PASSWORD.
+F11:
+  source: "Prowler check guardduty_is_enabled, securityhub_enabled, config_recorder_all_regions_enabled, result FAIL"
+  reading: "One line per service, each reporting that it is not enabled."
+  excerpt: |
+    GuardDuty is not enabled.
+    Security Hub is not enabled.
+    AWS Config recorder is disabled.
+F04:
+  source: "Prowler check s3_bucket_object_versioning, result FAIL"
+  reading: "The value of versioning is false."
+  excerpt: |
+    {
+      "bucket": "seclab-data-<suffix>",
+      "versioning": false
+    }
+F05:
+  source: "Prowler check s3_bucket_secure_transport_policy, result FAIL"
+  reading: "The policy is empty, so nothing denies requests without TLS."
+  excerpt: |
+    {
+      "bucket": "seclab-data-<suffix>",
+      "policy": {}
+    }
+F06:
+  source: "Prowler check ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22, result FAIL"
+  reading: "Look at FromPort, ToPort and CidrIp: port 22 is open to 0.0.0.0/0."
+  excerpt: |
+    {
+      "group": "seclab-ssh-open",
+      "ingress_rules": [
+        {
+          "IpProtocol": "tcp",
+          "FromPort": 22,
+          "ToPort": 22,
+          "UserIdGroupPairs": [],
+          "IpRanges": [
+            {
+              "CidrIp": "0.0.0.0/0"
+            }
+          ],
+          "Ipv6Ranges": [],
+          "PrefixListIds": []
+        }
+      ]
+    }
+F07:
+  source: "Prowler check ec2_instance_imdsv2_enabled, result FAIL"
+  reading: "http_tokens is optional. The empty public_ip and instance_profile are the lab context."
+  excerpt: |
+    {
+      "type": "t4g.nano",
+      "public_ip": null,
+      "instance_profile": null,
+      "http_tokens": "optional",
+      "http_endpoint": "enabled"
+    }
+F08:
+  source: "Prowler check ec2_ebs_volume_encryption, result FAIL"
+  reading: "The value of encrypted is false."
+  excerpt: |
+    {
+      "id": "vol-xxxxxxxx",
+      "encrypted": false
+    }
+F10:
+  source: "Prowler check cloudtrail_log_file_validation_enabled, result FAIL"
+  reading: "is_multiregion and log_file_validation_enabled are both false, while is_logging is true."
+  excerpt: |
+    {
+      "name": "seclab-trail",
+      "is_multiregion": false,
+      "home_region": "us-east-1",
+      "is_logging": true,
+      "log_file_validation_enabled": false
+    }
+F12:
+  source: "Prowler check iam_password_policy_minimum_length_14, result FAIL"
+  reading: "length is 8 and all character requirements are false."
+  excerpt: |
+    {
+      "length": 8,
+      "symbols": false,
+      "numbers": false,
+      "uppercase": false,
+      "lowercase": false,
+      "allow_change": true,
+      "expiration": false,
+      "max_age": null,
+      "reuse_prevention": null,
+      "hard_expiry": null
+    }

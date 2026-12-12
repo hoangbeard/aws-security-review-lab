@@ -1,0 +1,35 @@
+# Illustration of a review that covers several accounts. Only account A1 was really scanned.
+# Accounts A2 and A3 and everything listed for them are invented to show the layout.
+# Build: scripts/build_report.sh multi-account
+client: "Example Company (fictitious)"
+reference: "CLI-000"
+contact: "Account owner (fictitious)"
+distribution: "Account owner and the engineering team"
+classification: "Illustration with invented accounts. It contains no client data."
+banner: "Illustration: accounts A2 and A3 are invented."
+notice_title: "Illustration of a multi-account report. No client data."
+notice: "Only account A1 is a real lab scan. Accounts A2 and A3, and every result listed for them, are invented to show how a report covering several accounts is laid out."
+
+accounts:
+  - {code: A1, name: "lab", id: "••••••••0001", environment: "Lab", regions: ["us-east-1"]}
+  - {code: A2, name: "staging (invented)", id: "••••••••0002", environment: "Staging", regions: ["us-east-1"]}
+  - {code: A3, name: "production (invented)", id: "••••••••0003", environment: "Production", regions: ["us-east-1"]}
+
+extra_resources:
+  - {name: example-ci-user, account: A2, type: IAM user, role: "Invented: deployment user", findings: [F01]}
+  - {name: example-uploads, account: A2, type: S3 bucket, role: "Invented: upload bucket", findings: [F03, F04]}
+  - {name: Staging trail, account: A2, type: CloudTrail trail, role: "Invented: activity log", findings: [F10]}
+  - {name: example-reports, account: A3, type: S3 bucket, role: "Invented: report bucket", findings: [F04, F05]}
+  - {name: Data volume, account: A3, type: EBS volume, role: "Invented: database disk", findings: [F08]}
+  - {name: Detection services, account: A3, type: Account settings, role: "Invented: detection settings", findings: [F11]}
+  - {name: Password policy, account: A3, type: Account setting, role: "Invented: password rules", findings: [F12]}
+
+extra_affected:
+  F01: [{account: A2, resource: "IAM user example-ci-user (invented)"}]
+  F03: [{account: A2, resource: "S3 bucket example-uploads (invented)"}]
+  F04: [{account: A2, resource: "S3 bucket example-uploads (invented)"}, {account: A3, resource: "S3 bucket example-reports (invented)"}]
+  F05: [{account: A3, resource: "S3 bucket example-reports (invented)"}]
+  F08: [{account: A3, resource: "Data volume of the database instance (invented)"}]
+  F10: [{account: A2, resource: "CloudTrail trail of the staging account (invented)"}]
+  F11: [{account: A3, resource: "Account settings in us-east-1 (invented)"}]
+  F12: [{account: A3, resource: "Account password policy (invented)"}]

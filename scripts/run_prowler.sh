@@ -7,6 +7,8 @@
 #   AWS credentials (AWS_ACCESS_KEY_ID, ...), used only to assume the audit role
 #
 # Results go to output/prowler, which git ignores. They contain the account ID: never commit them.
+# For a client, set PROWLER_OUTPUT to a folder on the encrypted volume of that client
+# (see docs/DATA_HANDLING.md), so that nothing is written to the repository folder.
 set -euo pipefail
 
 IMAGE=prowlercloud/prowler:5.55.0
@@ -17,12 +19,13 @@ REGION=${PROWLER_REGION:-us-east-1}
 : "${AWS_ACCESS_KEY_ID:?export your AWS credentials first}"
 : "${AWS_SECRET_ACCESS_KEY:?export your AWS credentials first}"
 
-out=output/prowler
+out=${PROWLER_OUTPUT:-$PWD/output/prowler}
 mkdir -p "$out"
+out=$(cd "$out" && pwd)
 
 docker run --rm \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
-  -v "$PWD/$out:/home/prowler/output" \
+  -v "$out:/home/prowler/output" \
   "$IMAGE" aws \
   --role "$ROLE_ARN" \
   --external-id "$EXTERNAL_ID" \

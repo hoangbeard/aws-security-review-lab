@@ -1,6 +1,6 @@
 # Runbook
 
-Sections are added as each part of the project is built.
+The steps run in order, from an empty lab account to a finished report and back to an empty account.
 
 ## Setup
 
@@ -170,6 +170,98 @@ aws accessanalyzer list-findings-v2 --region us-east-1 --analyzer-arn "$(aws acc
 
 An empty result is expected: nothing in the lab is shared outside the account, and a role that trusts its own account is not external access.
 
+## Build the report
+
+The report reads `findings/findings.yaml` (findings and fixes), `findings/evidence.yaml` (masked scan excerpts) and `report/glossary.yaml` (terms), so edit those and never type findings into the report source. It needs Typst (`brew install typst`) and pdftotext (`brew install poppler`).
+
+`report/engagement.yaml` holds who the report is for: client name, engagement reference, contact, distribution and classification. It also lists the accounts in the review. The values in the repository are fictitious. For a real client, copy `report/`, `findings/` and `scripts/` to the encrypted volume of that client, edit them there and build there, so that no client data enters this repository. The summary text, the 90 day plan and the architecture figure in `report/report.typ` are written for the lab, so rewrite them for the client.
+
+### Accounts
+
+A review of one account and a review of several use the same layout.
+
+- List every account under `accounts` in `report/engagement.yaml`: `code` (A1, A2, ...), `name`, `id`, `environment` and `regions`. Write the ID masked, for example with the last four digits only.
+- In `findings/findings.yaml`, give each finding one `affected` entry for each account and resource where it was found: `- {account: A1, resource: "..."}`.
+- Give each entry under `scope.resources` its `account`.
+
+The report then counts findings by account, lists them account by account and names the affected accounts on every finding. The build stops if an entry names an account code that is not listed. The excerpts, the scan totals and the architecture figure describe the first account.
+
+`report/examples/multi-account.yaml` shows the layout with three accounts. Only the first is real and the other two are invented, which the PDF says on every page. Do not present it as the result of a review.
+
+```bash
+scripts/build_report.sh multi-account
+```
+
+```bash
+scripts/check_report.sh report/aws-security-review-multi-account-example.pdf
+```
+
+### Build from a new scan
+
+After a new scan, rebuild the excerpts. The script reads the raw Prowler output in `output/`, masks account IDs, resource IDs and bucket suffixes, and writes `findings/evidence.yaml`. Read the result before you use it.
+
+```bash
+python3 -I scripts/make_evidence.py
+```
+
+```bash
+scripts/build_report.sh
+```
+
+```bash
+scripts/check_report.sh
+```
+
+The commit checks skip binary files, so they never look inside the PDF. `check_report.sh` extracts its text and fails on account IDs, email addresses, keys, raw resource IDs, clickable external links and abbreviations that the glossary does not explain. Run it every time before you commit the PDF, then open the PDF and read it once yourself.
+
+The README shows three pages of the sample report as pictures. Render them again when the layout changes, then look at each one:
+
+```bash
+pdftoppm -r 80 -png -singlefile -f 7 -l 7 report/aws-security-review-sample-report.pdf docs/images/report-summary
+```
+
+```bash
+pdftoppm -r 80 -png -singlefile -f 8 -l 8 report/aws-security-review-sample-report.pdf docs/images/report-findings
+```
+
+```bash
+pdftoppm -r 80 -png -singlefile -f 10 -l 10 report/aws-security-review-sample-report.pdf docs/images/report-finding-detail
+```
+
+## Give a client a launch link
+
+CloudFormation opens a prefilled stack form from a link only when the template is in Amazon S3, and the client must be able to read it. Host it once in your own account, never in the lab. The template holds no secret, so public read of that one file is acceptable. The cost is a few cents a year at most.
+
+```bash
+export TEMPLATE_BUCKET="security-review-templates-$(openssl rand -hex 4)"
+```
+
+```bash
+aws s3api create-bucket --region us-east-1 --bucket "$TEMPLATE_BUCKET"
+```
+
+A new bucket blocks public policies. Allow a policy on this bucket only, and keep ACLs blocked. If Block Public Access is also on for the whole account, that setting wins and the next command fails.
+
+```bash
+aws s3api put-public-access-block --bucket "$TEMPLATE_BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false
+```
+
+```bash
+aws s3api put-bucket-policy --bucket "$TEMPLATE_BUCKET" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$TEMPLATE_BUCKET/security-review-access.yaml\"}]}"
+```
+
+```bash
+aws s3 cp audit-role/cloudformation/security-review-access.yaml "s3://$TEMPLATE_BUCKET/security-review-access.yaml"
+```
+
+Then build a link and an External ID for each client. `--principal-arn` is the role or user you will sign in with.
+
+```bash
+python3 -I scripts/make_launch_link.py --template-url "https://$TEMPLATE_BUCKET.s3.us-east-1.amazonaws.com/security-review-access.yaml" --principal-arn <your-principal-arn> --days 30
+```
+
+Send the link and the External ID to the client. They send back the `RoleArn` from the stack outputs. Export `ROLE_ARN` and `EXTERNAL_ID`, then scan as described above, with `PROWLER_OUTPUT` pointing at the encrypted volume of that client (see [data handling](DATA_HANDLING.md)).
+
 ## Destroy the lab
 
 Delete the Access Analyzer and the audit role stack first, then the lab:
@@ -185,6 +277,8 @@ aws cloudformation delete-stack --region us-east-1 --stack-name SecurityReviewAc
 ```bash
 terraform -chdir=lab destroy
 ```
+
+The destroy also empties and deletes the two lab buckets, including the CloudTrail log files.
 
 Then confirm the account is empty again:
 

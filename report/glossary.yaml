@@ -1,0 +1,103 @@
+# Terms and abbreviations used in the report. scripts/check_report.sh fails when the report uses
+# an abbreviation that is not listed here.
+
+- group: Identifiers and ratings used in this report
+  terms:
+    - {term: "F01 to F12", meaning: "Finding numbers. F stands for finding. A number never changes."}
+    - {term: "RC1 to RC4", meaning: "Root cause numbers, RC for root cause. A grouping made for this report."}
+    - {term: "Severity", meaning: "How serious an issue would be in a real account: Critical, High, Medium or Low."}
+    - {term: "Effort", meaning: "The work needed to fix an issue: Low or Medium."}
+    - {term: "A1, A2, A3", meaning: "Account codes used in this report. The scope section names each account."}
+    - {term: "Finding", meaning: "One security issue, with its evidence, impact and fix."}
+
+- group: Security terms
+  terms:
+    - {term: "Least privilege", meaning: "Giving each identity only the permissions it needs for its job."}
+    - {term: "Principal", meaning: "Who makes a request to AWS: a user, role, service or account."}
+    - {term: "Encryption at rest", meaning: "Stored data is scrambled and can be read only with the key."}
+    - {term: "Encryption in transit", meaning: "Data is scrambled while it travels over the network."}
+    - {term: "MFA", meaning: "Multi-factor authentication: a second proof of identity in addition to a password."}
+    - {term: "SSRF", meaning: "Server-side request forgery: making a server send requests for an attacker."}
+    - {term: "TLS", meaning: "Transport Layer Security, the encryption used by HTTPS."}
+    - {term: "HTTP and HTTPS", meaning: "The protocol of the web, without and with TLS encryption."}
+    - {term: "SSH", meaning: "Secure Shell, a protocol for logging in to a server remotely."}
+    - {term: "TCP", meaning: "Transmission Control Protocol, the transport used by SSH and HTTPS."}
+    - {term: "IP", meaning: "Internet Protocol. An IP address identifies a machine on a network."}
+    - {term: "IPv4 and CIDR", meaning: "Internet address and range notation. 0.0.0.0/0 means every IPv4 address."}
+    - {term: "AES", meaning: "Advanced Encryption Standard. AES-256 uses a 256-bit key."}
+    - {term: "CIS", meaning: "Center for Internet Security, a publisher of security configuration benchmarks."}
+    - {term: "Penetration test", meaning: "A permitted attempt to break into a system. This review is not one."}
+    - {term: "Root cause", meaning: "The underlying reason that produces one or more findings."}
+    - {term: "Remediation", meaning: "The work of fixing the findings."}
+    - {term: "Baseline", meaning: "The minimum set of protections that every resource should have."}
+
+- group: AWS services and features
+  terms:
+    - {term: "AWS", meaning: "Amazon Web Services."}
+    - {term: "Account", meaning: "The container of AWS resources, with a 12-digit ID that is masked here."}
+    - {term: "Region", meaning: "A geographic area where AWS runs services, for example us-east-1."}
+    - {term: "ARN", meaning: "Amazon Resource Name, the full identifier of an AWS resource."}
+    - {term: "IAM", meaning: "AWS Identity and Access Management, which controls who may do what."}
+    - {term: "IAM user", meaning: "A long-lived identity with its own password or access keys."}
+    - {term: "IAM role", meaning: "An identity without permanent credentials that others assume for a limited time."}
+    - {term: "IAM Identity Center", meaning: "The AWS single sign-on service."}
+    - {term: "IAM Access Analyzer", meaning: "A service that reports resources shared outside the account."}
+    - {term: "Trust policy", meaning: "The part of a role that says who may assume it."}
+    - {term: "STS", meaning: "AWS Security Token Service, which issues temporary credentials."}
+    - {term: "AssumeRole", meaning: "The STS request that returns temporary credentials for a role."}
+    - {term: "External ID", meaning: "A value the reviewer gives each client, which the role requires. Not a password."}
+    - {term: "SecurityAudit", meaning: "AWS managed policy that reads security configuration."}
+    - {term: "ViewOnlyAccess", meaning: "AWS managed policy to list and describe resources, not read their data."}
+    - {term: "AWS Organizations", meaning: "The service that groups several AWS accounts under one management account."}
+    - {term: "S3", meaning: "Amazon Simple Storage Service, which stores files as objects in buckets."}
+    - {term: "Bucket policy", meaning: "A policy attached to an S3 bucket that allows or denies requests."}
+    - {term: "ACL", meaning: "Access control list, an older way of granting access to S3 buckets and objects."}
+    - {term: "Block Public Access", meaning: "S3 settings that override any policy or ACL that would make data public."}
+    - {term: "EC2", meaning: "Amazon Elastic Compute Cloud, virtual servers called instances."}
+    - {term: "Instance profile", meaning: "The wrapper that gives an EC2 instance an IAM role."}
+    - {term: "EBS", meaning: "Amazon Elastic Block Store, the disks of EC2 instances."}
+    - {term: "AMI", meaning: "Amazon Machine Image, the template from which an instance starts."}
+    - {term: "IMDS, IMDSv1, IMDSv2", meaning: "Instance Metadata Service. Version 2 requires a session token."}
+    - {term: "VPC", meaning: "Amazon Virtual Private Cloud, a private network in AWS."}
+    - {term: "Internet gateway", meaning: "The component that connects a VPC to the internet."}
+    - {term: "Security group", meaning: "A firewall around an instance that lists the allowed connections."}
+    - {term: "SSM", meaning: "AWS Systems Manager. Its Session Manager gives a shell without SSH."}
+    - {term: "Lambda", meaning: "AWS service that runs code without servers to manage."}
+    - {term: "Environment variable", meaning: "A named setting passed to a program when it runs."}
+    - {term: "Secrets Manager", meaning: "AWS service that stores and rotates secrets."}
+    - {term: "KMS", meaning: "AWS Key Management Service, which manages encryption keys."}
+    - {term: "CloudTrail", meaning: "AWS service that records who did what through the AWS API."}
+    - {term: "CloudWatch", meaning: "AWS service for metrics, logs and alarms."}
+    - {term: "GuardDuty", meaning: "AWS threat detection service."}
+    - {term: "Security Hub CSPM", meaning: "AWS service for posture checks. CSPM: cloud security posture management."}
+    - {term: "AWS Config", meaning: "AWS service that records how resources are configured and how they change."}
+    - {term: "CloudFormation", meaning: "The AWS service that creates resources from a template."}
+    - {term: "Bedrock and SageMaker", meaning: "AWS machine learning services. The lab does not use them."}
+    - {term: "Policy", meaning: "A JSON document that allows or denies actions on resources."}
+    - {term: "Inline policy", meaning: "A policy that belongs to one user or role only."}
+    - {term: "Managed policy", meaning: "A policy that can be attached to many users or roles."}
+    - {term: "Access key", meaning: "A long-lived credential that programs use to call AWS."}
+    - {term: "Root principal", meaning: "In a trust policy, the value ending in :root, which means the whole account."}
+    - {term: "Trail", meaning: "A CloudTrail configuration that stores the record of activity in a bucket."}
+    - {term: "Log file validation", meaning: "Signed CloudTrail files that show whether a log was changed or deleted."}
+    - {term: "Versioning", meaning: "An S3 setting that keeps earlier copies of overwritten or deleted objects."}
+    - {term: "Lifecycle rule", meaning: "An S3 rule that moves or deletes objects after a set time."}
+    - {term: "Snapshot", meaning: "A saved copy of a disk at one point in time."}
+    - {term: "Root volume", meaning: "The disk that holds the operating system of an instance."}
+    - {term: "Stack", meaning: "The set of resources that CloudFormation created from one template."}
+    - {term: "Zone of trust", meaning: "In IAM Access Analyzer, where sharing is expected: account or organization."}
+
+- group: Tools and formats
+  terms:
+    - {term: "Prowler", meaning: "An open source tool that runs automated security checks on a cloud account."}
+    - {term: "Terraform", meaning: "A tool that describes infrastructure as code, from HashiCorp."}
+    - {term: "IaC", meaning: "Infrastructure as code."}
+    - {term: "CLI", meaning: "Command line interface. The AWS CLI runs AWS actions from a terminal."}
+    - {term: "API", meaning: "Application programming interface, the way programs call a service."}
+    - {term: "JSON", meaning: "A text format for structured data, used by AWS policies."}
+    - {term: "URL", meaning: "A web address."}
+    - {term: "ID", meaning: "Identifier."}
+    - {term: "PDF", meaning: "Portable Document Format, the format of this report."}
+    - {term: "APFS", meaning: "Apple File System, the file system of macOS."}
+    - {term: "FileVault", meaning: "The full disk encryption built into macOS."}
+    - {term: "AI", meaning: "Artificial intelligence."}
