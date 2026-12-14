@@ -243,15 +243,15 @@ aws s3api create-bucket --region us-east-1 --bucket "$TEMPLATE_BUCKET"
 A new bucket blocks public policies. Allow a policy on this bucket only, and keep ACLs blocked. If Block Public Access is also on for the whole account, that setting wins and the next command fails.
 
 ```bash
-aws s3api put-public-access-block --bucket "$TEMPLATE_BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false
+aws s3api put-public-access-block --region us-east-1 --bucket "$TEMPLATE_BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false
 ```
 
 ```bash
-aws s3api put-bucket-policy --bucket "$TEMPLATE_BUCKET" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$TEMPLATE_BUCKET/security-review-access.yaml\"}]}"
+aws s3api put-bucket-policy --region us-east-1 --bucket "$TEMPLATE_BUCKET" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$TEMPLATE_BUCKET/security-review-access.yaml\"}]}"
 ```
 
 ```bash
-aws s3 cp audit-role/cloudformation/security-review-access.yaml "s3://$TEMPLATE_BUCKET/security-review-access.yaml"
+aws s3 cp --region us-east-1 audit-role/cloudformation/security-review-access.yaml "s3://$TEMPLATE_BUCKET/security-review-access.yaml"
 ```
 
 Then build a link and an External ID for each client. `--principal-arn` is the role or user you will sign in with.
@@ -260,7 +260,15 @@ Then build a link and an External ID for each client. `--principal-arn` is the r
 python3 -I scripts/make_launch_link.py --template-url "https://$TEMPLATE_BUCKET.s3.us-east-1.amazonaws.com/security-review-access.yaml" --principal-arn <your-principal-arn> --days 30
 ```
 
-Send the link and the External ID to the client. They send back the `RoleArn` from the stack outputs. Export `ROLE_ARN` and `EXTERNAL_ID`, then scan as described above, with `PROWLER_OUTPUT` pointing at the encrypted volume of that client (see [data handling](DATA_HANDLING.md)).
+Send the link and the External ID to the client, with these steps:
+
+1. Sign in to the console of the account to be reviewed first, for example through your AWS access portal if you use single sign-on. Then open the link in the same browser. Without a console session the link shows a sign-in page, not the form.
+2. Check the account number at the top right of the page.
+3. Paste the External ID. The other values are filled in by the link.
+4. Tick the box acknowledging that CloudFormation might create IAM resources with custom names, then choose **Create stack**.
+5. When the stack shows `CREATE_COMPLETE`, send back the `RoleArn` from its **Outputs** tab.
+
+Export `ROLE_ARN` and `EXTERNAL_ID`, then scan as described above, with `PROWLER_OUTPUT` pointing at the encrypted volume of that client (see [data handling](DATA_HANDLING.md)).
 
 ## Destroy the lab
 
