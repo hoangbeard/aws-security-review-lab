@@ -23,7 +23,7 @@ The [runbook](../docs/RUNBOOK.md) shows how to check this yourself with the IAM 
 
 The reviewer sends you a link and an External ID. You:
 
-1. Open the link and sign in to the account to review.
+1. Sign in to the console of the account to review, then open the link in the same browser.
 2. Check that the reviewer's principal and the expiry date match what you agreed.
 3. Paste the External ID.
 4. Tick the box that allows CloudFormation to create IAM resources, then choose **Create stack**.
